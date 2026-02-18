@@ -34,16 +34,21 @@ namespace PatientEnquirySystem
         {
             using (var con = Db.GetConnection())
             using (var cmd = new SqlCommand(@"
-                SELECT * FROM issues WHERE issue_id = @id
-            ", con))
+        SELECT * FROM issues WHERE issue_id = @id
+    ", con))
             {
                 cmd.Parameters.AddWithValue("@id", issueId);
                 var da = new SqlDataAdapter(cmd);
                 var dt = new DataTable();
                 da.Fill(dt);
+
+                if (dt.Rows.Count == 0)
+                    return null;
+
                 return dt.Rows[0];
             }
         }
+
 
         // =========================
         // NEW METHODS (FOR TELEGRAM FSM)

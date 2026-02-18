@@ -3,12 +3,8 @@ using System.Net;
 using System.IO;
 using System.Web;
 using System.Web.UI;
-using System.Configuration;
 using System.Data.SqlClient;
 using System.Text.RegularExpressions;
-using System.Collections.Generic;
-using System.Linq;
-using System.Web.UI.WebControls;
 using PatientEnquirySystem;
 
 namespace PatientEnquirySystem
@@ -17,14 +13,28 @@ namespace PatientEnquirySystem
     {
         protected void Page_Load(object sender, EventArgs e)
         {
-            PollTelegram();
-            Response.Write("Polling complete");
+            try
+            {
+                AppLogger.Info("Poller", "Polling started.");
+                PollTelegram();
+                AppLogger.Info("Poller", "Polling complete.");
+                Response.Write("Polling complete");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("Poller", "Polling failed.", ex);
+                Response.StatusCode = 500;
+                Response.Write("Polling failed");
+            }
         }
+
         private void PollTelegram()
         {
-            var token = ConfigurationManager.AppSettings["TelegramBotToken"];
-            var offset = GetLastUpdateId() + 1;
+            var token = AppSettings.TelegramBotToken();
+            if (string.IsNullOrWhiteSpace(token))
+                throw new InvalidOperationException("Telegram bot token is not configured.");
 
+            var offset = GetLastUpdateId() + 1;
             var url = $"https://api.telegram.org/bot{token}/getUpdates?offset={offset}";
 
             string json;
@@ -33,12 +43,13 @@ namespace PatientEnquirySystem
                 json = client.DownloadString(url);
             }
 
-            // VERY simple parsing (safe enough for demo)
             var matches = Regex.Matches(
                 json,
                 "\"update_id\":(\\d+).*?\"chat\":\\{.*?\"id\":(\\d+).*?\"text\":\"(.*?)\"",
                 RegexOptions.Singleline
             );
+
+            AppLogger.Info("Poller", $"Fetched updates count={matches.Count}, offset={offset}");
 
             foreach (Match m in matches)
             {
@@ -46,37 +57,28 @@ namespace PatientEnquirySystem
                 var chatId = m.Groups[2].Value;
                 var text = HttpUtility.HtmlDecode(m.Groups[3].Value);
 
-                // IMPORTANT: save offset FIRST
                 SaveLastUpdateId(updateId);
+                AppLogger.Info("Poller", $"Processing update_id={updateId}, chat_id={chatId}");
 
-                // Then process safely
                 HandleMessage(chatId, text);
             }
         }
 
-
         private void HandleMessage(string chatId, string text)
         {
-            // Ensure App_Data exists (defensive, safe)
             var dir = Server.MapPath("~/App_Data");
             if (!Directory.Exists(dir))
             {
                 Directory.CreateDirectory(dir);
             }
 
-            // Log raw inbound message (transport-level, non-clinical)
             File.AppendAllText(
                 Path.Combine(dir, "polling.log"),
                 $"[{DateTime.Now}] {chatId}: {text}\n"
             );
 
-            // Hand off to conversation coordinator (FSM + DB)
-            ConversationCoordinator.HandleTelegramMessage(
-                chatId,
-                text
-            );
+            ConversationCoordinator.HandleTelegramMessage(chatId, text);
         }
-
 
         private long GetLastUpdateId()
         {
@@ -87,7 +89,12 @@ namespace PatientEnquirySystem
                     "SELECT last_update_id FROM telegram_polling_state WHERE id = 1",
                     con
                 );
-                return (long)cmd.ExecuteScalar();
+
+                var result = cmd.ExecuteScalar();
+                if (result == null || result == DBNull.Value)
+                    return 0;
+
+                return Convert.ToInt64(result);
             }
         }
 

@@ -19,9 +19,17 @@ namespace PatientEnquirySystem.Admin
             if (!IsPostBack)
             {
                 var row = IssueRepository.GetIssueById(IssueId);
+                if (row == null)
+                {
+                    lblIssue.Text = "Issue not found.";
+                    btnSend.Enabled = false;
+                    return;
+                }
+
                 lblIssue.Text = row["issue_text"].ToString();
             }
         }
+
 
         protected void btnSend_Click(object sender, EventArgs e)
         {

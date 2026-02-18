@@ -81,11 +81,14 @@ namespace PatientEnquirySystem
 
         private static void SendToTelegram(string conversationId, string message)
         {
-            var token = ConfigurationManager.AppSettings["TelegramBotToken"];
-            var adapter = new TelegramAdapter(token);
+            var token = AppSettings.TelegramBotToken();
+            if (string.IsNullOrWhiteSpace(token))
+                throw new InvalidOperationException("Telegram bot token is not configured.");
 
+            var adapter = new TelegramAdapter(token);
             adapter.Send(conversationId, message);
         }
+
 
         private static void LogDeliveryAttempt(Guid replyId, string conversationId)
         {

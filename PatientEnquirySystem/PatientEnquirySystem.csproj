@@ -67,6 +67,8 @@
     <Content Include="Web.config" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="App_Code\AppLogger.cs" />
+    <Content Include="App_Code\AppSettings.cs" />
     <Compile Include="App_Code\ConversationCoordinator.cs" />
     <Compile Include="App_Code\Db.cs" />
     <Compile Include="Admin\IssueQueue.aspx.cs">
